@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Walkie Pro - Real-time Voice Chat</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+<script src="https://unpkg.com/react@18/umd/react.development.js"></script>
+<script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+<script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+<script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+<style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@600;700&display=swap');
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    :root {
+        --bg: #0a0a0f; --glass: rgba(255, 255, 255, 0.06); --glass-border: rgba(255, 255, 255, 0.12);
+        --text: #ffffff; --text-dim: rgba(255, 255, 255, 0.6); --primary: #f97316;
+        --success: #10b981; --danger: #ef4444; --live: #22c55e;
+    }
+    body { font-family: 'Inter', sans-serif; background: var(--bg); color: var(--text); min-height: 100vh; }
+.bg-blur { position: fixed; width: 600px; height: 600px; border-radius: 50%; filter: blur(120px); opacity: 0.12; z-index: 0; animation: float 20s infinite ease-in-out; }
+.bg-blur:nth-child(1) { background: #f97316; top: -200px; left: -200px; }
+.bg-blur:nth-child(2) { background: #8b5cf6; bottom: -200px; right: -200px; animation-delay: 10s; }
+    @keyframes float { 0%, 100% { transform: translate(0, 0) scale(1); } 50% { transform: translate(80px, 80px) scale(1.1); } }
+.app { position: relative; z-index: 1; max-width: 500px; margin: 0 auto; padding: 20px; min-height: 100vh; display: flex; flex-direction: column; }
+.header { text-align: center; margin-bottom: 30px; padding-top: 20px; }
+.logo { font-family: 'Space Grotesk', sans-serif; font-size: 36px; font-weight: 700; background: linear-gradient(135deg, #fff, var(--primary)); -webkit-background-clip: text; -webkit-text-fill-color: transparent; margin-bottom: 8px; }
+.status-bar { display: flex; justify-content: space-between; align-items: center; background: var(--glass); backdrop-filter: blur(30px); border: 1px solid var(--glass-border); border-radius: 16px; padding: 16px; margin-bottom: 24px; font-size: 12px; }
+.status-item { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.status-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--text-dim); }
+.status-dot.connected { background: var(--live); animation: pulse 2s infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; transform: scale(1); } 50% { opacity: 0.6; transform: scale(0.9); } }
+.channel-selector { background: var(--glass); backdrop-filter: blur(30px); border: 1px solid var(--glass-border); border-radius: 20px; padding: 24px; margin-bottom: 24px; }
+.label { font-size: 12px; font-weight: 700; color: var(--text-dim); margin-bottom: 12px; text-transform: uppercase; letter-spacing: 0.5px; }
+.channel-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 16px; }
+.channel-btn { padding: 14px; background: rgba(0, 0, 0, 0.3); border: 2px solid var(--glass-border); border-radius: 12px; color: var(--text); font-weight: 700; font-size: 16px; cursor: pointer; transition: all 0.3s ease; }
+.channel-btn:hover { border-color: var(--primary); }
+.channel-btn:active { transform: scale(0.95); }
+.channel-btn.active { background: linear-gradient(135deg, var(--primary), #ea580c); border-color: var(--primary); box-shadow: 0 8px 24px rgba(249, 115, 22, 0.4); }
+.custom-channel { display: flex; gap: 10px; }
+.input { flex: 1; padding: 14px 16px; background: rgba(0, 0, 0, 0.3); border: 2px solid var(--glass-border); border-radius: 12px; color: var(--text); font-size: 15px; font-family: inherit; transition: all 0.3s ease; }
+.input:focus { outline: none; border-color: var(--primary); background: rgba(249, 115, 22, 0.1); }
+.btn { padding: 14px 24px; border: none; border-radius: 12px; background: linear-gradient(135deg, var(--primary), #ea580c); color: white; font-size: 15px; font-weight: 700; cursor: pointer; transition: all 0.3s ease; }
+.btn:hover { transform: scale(1.02); }
+.btn:active { transform: scale(0.97); }
+.ptt-container { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; background: var(--glass); backdrop-filter: blur(30px); border: 1px solid var(--glass-border); border-radius: 24px; padding: 40px 20px; margin-bottom: 24px; }
+.ptt-btn { width: 200px; height: 200px; border-radius: 50%; background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.2), transparent), linear-gradient(135deg, #1a1a1a, #0a0a0f); border: 4px solid var(--glass-border); color: var(--text); font-size: 64px; cursor: pointer; transition: all 0.3s ease; user-select: none; }
+.ptt-btn:hover { border-color: var(--primary); }
+.ptt-btn:active { transform: scale(0.95); }
+.ptt-btn.talking { background: radial-gradient(circle at 30% 30%, rgba(249,115,22,0.3), transparent), linear-gradient(135deg, var(--primary), #ea580c); border-color: var(--primary); animation: talkingPulse 2s infinite; }
+    @keyframes talkingPulse { 0% { box-shadow: 0 0 rgba(249, 115, 22, 0.7); } 70% { box-shadow: 0 0 0 30px rgba(249, 115, 22, 0); } 100% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0); } }
+.ptt-icon { font-size: 64px; color: var(--text); }
+.ptt-btn.talking .ptt-icon { color: white; }
+.ptt-text { margin-top: 24px; font-size: 14px; font-weight: 600; color: var(--text-dim); text-transform: uppercase; letter-spacing: 1px; }
+.ptt-btn.talking ~ .ptt-text { color: var(--primary); }
+.users-list { background: var(--glass); backdrop-filter: blur(30px); border: 1px solid var(--glass-border); border-radius: 20px; padding: 20px; }
+.user-item { display: flex; align-items: center; gap: 12px; padding: 12px; background: rgba(0, 0, 0, 0.2); border-radius: 12px; margin-bottom: 8px; }
+.user-avatar { width: 40px; height: 40px; border-radius: 50%; background: linear-gradient(135deg, var(--primary), #ea580c); display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 12px; }
+.user-info { flex: 1; }
+.user-name { font-weight: 600; font-size: 14px; }
+.user-status { font-size: 12px; color: var(--text-dim); }
+.talking-indicator { width: 8px; height: 8px; border-radius: 50%; background: var(--live); animation: pulse 1s infinite; }
+.toast { position: fixed; top: 30px; left: 50%; transform: translateX(-50%); background: var(--glass); backdrop-filter: blur(30px); border: 1px solid var(--primary); padding: 16px 24px; border-radius: 12px; animation: slideDown 0.3s ease, fadeOut 0.3s ease 2.7s forwards; z-index: 1000; }
+    @keyframes slideDown { from { top: 0; opacity: 0; } to { top: 30px; opacity: 1; } }
+    @keyframes fadeOut { to { opacity: 0; transform: translateX(-50%) translateY(-20px); } }
+.mic-permission { background: rgba(239, 68, 68, 0.1); border: 1px solid var(--danger); border-radius: 16px; padding: 20px; text-align: center; margin-bottom: 24px; }
+.mic-permission i { font-size: 48px; color: var(--danger); margin-bottom: 12px; }
+.invite-box { background: rgba(16, 185, 129, 0.1); border: 1px solid var(--success); border-radius: 16px; padding: 16px; margin-bottom: 20px; text-align: center; }
+.invite-code { font-family: 'Space Grotesk', monospace; font-size: 18px; font-weight: 700; color: var(--success); margin: 8px 0; word-break: break-all; }
+</style>
+</head>
+<body>
+    <div class="bg-blur"></div>
+    <div class="bg-blur"></div>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        function App() {
+            const [peer, setPeer] = useState(null);
+            const [peerId, setPeerId] = useState('');
+            const [channel, setChannel] = useState('1');
+            const [customChannel, setCustomChannel] = useState('');
+            const [isTalking, setIsTalking] = useState(false);
+            const [micStream, setMicStream] = useState(null);
+            const [micPermission, setMicPermission] = useState('prompt');
+            const [status, setStatus] = useState('disconnected');
+            const [peers, setPeers] = useState([]);
+            const [toast, setToast] = useState(null);
+            const [currentSpeaker, setCurrentSpeaker] = useState(null);
+            const [roomId, setRoomId] = useState('');
+
+            const peerConnections = useRef({});
+            const audioElements = useRef({});
+
+            const showToast = (msg) => {
+                setToast(msg);
+                setTimeout(() => setToast(null), 3000);
+            };
+
+            const getRoomId = (ch) => {
+                return 'walkie-' + btoa(ch).replace(/=/g, '').toLowerCase();
+            };
+
+            useEffect(() => {
+                const initPeer = () => {
+                    const p = new Peer({
+                        host: '0.peerjs.com',
+                        port: 443,
+                        path: '/',
+                        secure: true,
+                        debug: 0
+                    });
+
+                    p.on('open', (id) => {
+                        setPeerId(id);
+                        setStatus('connected');
+                        showToast('Connected to network');
+                    });
+
+                    p.on('call', (call) => {
+                        if (!micStream) return;
+                        call.answer(micStream);
+                        
+                        call.on('stream', (remoteStream) => {
+                            if (!audioElements.current[call.peer]) {
+                                const audio = new Audio();
+                                audio.srcObject = remoteStream;
+                                audio.autoplay = true;
+                                audioElements.current[call.peer] = audio;
+                            }
+                            setCurrentSpeaker(call.peer);
+                            setPeers(prev => [...new Set([...prev, call.peer])]);
+                            setTimeout(() => setCurrentSpeaker(null), 2000);
+                        });
+
+                        call.on('close', () => {
+                            setPeers(prev => prev.filter(p => p !== call.peer));
+                            delete audioElements.current[call.peer];
+                        });
+
+                        peerConnections.current[call.peer] = call;
+                    });
+
+                    p.on('error', (err) => {
+                        console.error('PeerJS error:', err);
+                        setStatus('error');
+                        showToast('Connection error. Refresh page.');
+                    });
+
+                    p.on('disconnected', () => {
+                        setStatus('disconnected');
+                        setTimeout(() => p.reconnect(), 3000);
+                    });
+
+                    setPeer(p);
+                };
+
+                navigator.mediaDevices.getUserMedia({ audio: true })
+                    .then(stream => {
+                        setMicStream(stream);
+                        setMicPermission('granted');
+                        stream.getTracks().forEach(t => t.enabled = false);
+                        initPeer();
+                    })
+                    .catch(err => {
+                        setMicPermission('denied');
+                        showToast('Microphone access denied');
+                        initPeer();
+                    });
+
+                return () => {
+                    if (peer) peer.destroy();
+                };
+            }, []);
+
+            useEffect(() => {
+                if (!peer || !micStream) return;
+                
+                const newRoomId = getRoomId(channel);
+                setRoomId(newRoomId);
+
+                Object.values(peerConnections.current).forEach(call => call.close());
+                peerConnections.current = {};
+                Object.values(audioElements.current).forEach(audio => audio.pause());
+                audioElements.current = {};
+                setPeers([]);
+
+                showToast(`Joined Channel ${channel}`);
+            }, [channel, peer, micStream]);
+
+            const callPeer = (targetId) => {
+                if (!peer || !micStream || peerConnections.current[targetId]) return;
+                
+                const call = peer.call(targetId, micStream);
+                
+                call.on('stream', (remoteStream) => {
+                    if (!audioElements.current[targetId]) {
+                        const audio = new Audio();
+                        audio.srcObject = remoteStream;
+                        audio.autoplay = true;
+                        audioElements.current[targetId] = audio;
+                    }
+                    setPeers(prev => [...new Set([...prev, targetId])]);
+                });
+
+                call.on('close', () => {
+                    setPeers(prev => prev.filter(p => p !== targetId));
+                    delete audioElements.current[targetId];
+                    delete peerConnections.current[targetId];
+                });
+
+                peerConnections.current[targetId] = call;
+            };
+
+            const startTalking = () => {
+                if (!micStream || micPermission !== 'granted') {
+                    showToast('Allow microphone access first');
+                    return;
+                }
+                setIsTalking(true);
+                micStream.getTracks().forEach(t => t.enabled = true);
+            };
+
+            const stopTalking = () => {
+                setIsTalking(false);
+                if (micStream) {
+                    micStream.getTracks().forEach(t => t.enabled = false);
+                }
+            };
+
+            const joinChannel = (ch) => {
+                if (isTalking) stopTalking();
+                setChannel(ch);
+            };
+
+            const joinCustomChannel = () => {
+                if (customChannel.trim()) {
+                    joinChannel(customChannel.trim());
+                    setCustomChannel('');
+                }
+            };
+
+            const copyInvite = () => {
+                const invite = `Room ID: ${roomId}\nChannel: ${channel}\nJoin me on Walkie Pro!`;
+                navigator.clipboard.writeText(invite);
+                showToast('Invite copied!');
+            };
+
+            return (
+                <div className="app">
+                    {toast && (
+                        <div className="toast">
+                            {toast}
+                        </div>
+                    )}
+
+                    <div className="header">
+                        <div className="logo">
+                            <i className="fa-solid fa-walkie-talkie"></i> WALKIE PRO
+                        </div>
+                        <div style={{fontSize: '12px', color: 'var(--text-dim)'}}>Real-time Voice Chat</div>
+                    </div>
+
+                    {micPermission === 'denied' && (
+                        <div className="mic-permission">
+                            <i className="fa-solid fa-microphone-slash"></i>
+                            <p style={{fontWeight: 700, marginBottom: '8px'}}>Microphone Required</p>
+                            <p style={{fontSize: '13px', color: 'var(--text-dim)', marginBottom: '12px'}}>
+                                Click lock in address bar and allow microphone
+                            </p>
+                        </div>
+                    )}
+
+                    {peerId && (
+                        <div className="invite-box">
+                            <div style={{fontSize: '12px', fontWeight: 700, color: 'var(--text-dim)'}}>SHARE WITH FRIENDS</div>
+                            <div className="invite-code">{roomId}</div>
+                            <button className="btn" onClick={copyInvite} style={{padding: '10px 20px', fontSize: '13px', marginTop: '8px'}}>
+                                <i className="fa-solid fa-copy"></i> Copy Invite
+                            </button>
+                        </div>
+                    )}
+
+                    <div className="status-bar">
+                        <div className="status-item">
+                            <div className={`status-dot ${status === 'connected' ? 'connected' : ''}`}></div>
+                            {status === 'connected' ? 'Online' : 'Offline'}
+                        </div>
+                        <div className="status-item">
+                            CH {channel}
+                        </div>
+                        <div className="status-item">
+                            {peers.length + 1} users
+                        </div>
+                    </div>
+
+                    <div className="channel-selector">
+                        <div className="label">Select Channel</div>
+                        <div className="channel-grid">
+                            {[1,2,3,4,5,6].map(ch => (
+                                <button
+                                    key={ch}
+                                    className={`channel-btn ${channel === String(ch) ? 'active' : ''}`}
+                                    onClick={() => joinChannel(String(ch))}
+                                >
+                                    {ch}
+                                </button>
+                            ))}
+                        </div>
+                        <div className="label" style={{marginTop: '16px'}}>Custom Channel</div>
+                        <div className="custom-channel">
+                            <input
+                                className="input"
+                                placeholder="friends, family, gaming..."
+                                value={customChannel}
+                                onChange={(e) => setCustomChannel(e.target.value)}
+                                onKeyPress={(e) => e.key === 'Enter' && joinCustomChannel()}
+                            />
+                            <button className="btn" onClick={joinCustomChannel}>Join</button>
+                        </div>
+                    </div>
+
+                    <div className="ptt-container">
+                        <button
+                            className={`ptt-btn ${isTalking ? 'talking' : ''}`}
+                            onMouseDown={startTalking}
+                            onMouseUp={stopTalking}
+                            onTouchStart={startTalking}
+                            onTouchEnd={stopTalking}
+                            onMouseLeave={stopTalking}
+                        >
+                            <i className={`fa-solid ${isTalking ? 'fa-microphone' : 'fa-microphone-slash'}`}></i>
+                        </button>
+                        <div className="ptt-text">
+                            {isTalking ? 'Transmitting...' : 'Hold to Talk'}
+                        </div>
+                        {currentSpeaker && (
+                            <div style={{marginTop: '20px', fontSize: '13px', color: 'var(--live)'}}>
+                                <i className="fa-solid fa-circle" style={{fontSize: '8px'}}></i> {currentSpeaker.slice(0, 8)} speaking
+                            </div>
+                        )}
+                    </div>
+
+                    <div className="users-list">
+                        <div className="label">Channel {channel} - {peers.length + 1} online</div>
+                        <div className="user-item">
+                            <div className="user-avatar">YOU</div>
+                            <div className="user-info">
+                                <div className="user-name">{peerId.slice(0, 8) || 'Connecting...'}</div>
+                                <div className="user-status">{isTalking ? 'Speaking' : 'Listening'}</div>
+                            </div>
+                            {isTalking && <div className="talking-indicator"></div>}
+                        </div>
+                        {peers.map(p => (
+                            <div key={p} className="user-item">
+                                <div className="user-avatar">{p.slice(-2).toUpperCase()}</div>
+                                <div className="user-info">
+                                    <div className="user-name">{p.slice(0, 8)}</div>
+                                    <div className="user-status">Connected</div>
+                                </div>
+                                {currentSpeaker === p && <div className="talking-indicator"></div>}
+                            </div>
+                        ))}
+                        {peers.length === 0 && (
+                            <div style={{fontSize: '12px', color: 'var(--text-dim)', textAlign: 'center', padding: '20px'}}>
+                                Share Room ID with friends to connect.
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        ReactDOM.render(<App />, document.getElementById('root'));
+    </script>
+</body>
+</html>
